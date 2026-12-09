@@ -38,6 +38,8 @@
   }
   *{box-sizing:border-box}
   [hidden]{display:none !important}
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{overflow-x:hidden}
   body{
     margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     background:var(--bg); color:var(--ink); min-height:100vh;
@@ -88,7 +90,8 @@
   .send-card{padding:26px 28px}
   .send-card h2{margin:0 0 4px;font-size:28px}
   .send-card .sub{margin:0 0 20px;color:var(--muted);font-size:17px}
-  .send-grid{display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start}
+  .send-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;min-width:0}
+  .send-grid > *{min-width:0}
   .field{
     width:100%; padding:14px 16px; font-size:17px; font-family:inherit;
     color:var(--ink); background:var(--field); border:2px solid var(--line);
@@ -97,14 +100,14 @@
   .field:focus{border-color:var(--accent)}
   .file-row{margin-top:14px}
   .file-btn{
-    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    display:flex; align-items:center; gap:10px; width:100%; max-width:100%; min-width:0; text-align:left;
     padding:14px 16px; font-size:17px; font-family:inherit; cursor:pointer;
     color:var(--ink); background:var(--field); border:2px solid var(--line); border-radius:12px;
   }
   .file-btn:hover{border-color:var(--accent)}
-  .file-btn b{font-weight:700}
-  .file-btn .types{color:var(--muted);font-weight:400}
-  .file-btn .chosen{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .file-btn b{font-weight:700;flex-shrink:0}
+  .file-btn .types{color:var(--muted);font-weight:400;flex-shrink:0}
+  .file-btn .chosen{flex:1 1 0;min-width:0;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .send-btn{
     width:100%; height:100%; min-height:118px; border:none; border-radius:14px;
     background:var(--orange); color:#fff; font-size:24px; font-weight:800;
@@ -162,9 +165,14 @@
     .hero h1{font-size:32px}
     .brand{font-size:32px}
     .my-code{font-size:44px}
-    .send-grid{grid-template-columns:1fr}
+    .send-grid{grid-template-columns:minmax(0,1fr)}
     .send-btn{min-height:64px}
     .modal-actions{flex-direction:column}
+    .file-btn{flex-wrap:wrap}
+    .file-btn .chosen{flex:1 1 100%;min-width:0}
+    .theme-toggle{padding:8px 12px;font-size:14px}
+    .header-inner{padding:14px 14px}
+    main{padding:28px 14px 40px}
   }
 </style>
 </head>
@@ -544,7 +552,10 @@
       return;
     }
     selectedFile = f;
-    $("chosenFile").textContent = f.name + "  •  " + formatSize(f.size);
+    var fullLabel = f.name + "  •  " + formatSize(f.size);
+    var el = $("chosenFile");
+    el.textContent = fullLabel.length > 32 ? fullLabel.slice(0, 30) + "…" : fullLabel;
+    el.title = fullLabel;
   });
 
   $("receiverCode").addEventListener("keydown", function(e){
