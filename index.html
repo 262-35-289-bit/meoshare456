@@ -246,7 +246,7 @@
   var ALLOWED_EXT = ["pptx", "pdf", "docx", "zip"];
   var CHUNK_SIZE = 64 * 1024;
   var ACCEPT_TIMEOUT_MS = 90 * 1000;
-  var CONNECT_TIMEOUT_MS = 30 * 1000;
+  var CONNECT_TIMEOUT_MS = 45 * 1000;
   var MIME = {
     pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -375,6 +375,20 @@
     // like "Wrong ID". This config keeps PeerJS's relays and adds a second,
     // free public relay (OpenRelay / Metered, demo credentials) plus extra
     // STUN, so a cross-network connection has more than one relay path.
+    // v2 (mobile data): mobile carriers often block UDP entirely, so the
+    // plain turn: entries above are not enough on their own. The turns:
+    // entries below are TURN over TLS — the traffic looks like HTTPS on
+    // port 443 (and the standard TURNS port 5349), so it survives carriers
+    // and firewalls that drop UDP. Both use the same documented Open Relay
+    // demo credentials (openrelayproject). NOTE: turn:global.turn.metered.ca
+    // was deliberately NOT added — Metered's own docs list the global
+    // endpoint as global.relay.metered.ca with per-account dashboard
+    // credentials, not the Open Relay demo credentials, and no public doc
+    // shows global.turn.metered.ca accepting them; a live TURN Allocate
+    // probe could not be run from this sandbox (its egress proxy resets
+    // all direct TURN TCP/TLS connections, including the known-good
+    // openrelay:80 control), so an unverified host that would 401 was left
+    // out rather than slowing ICE gathering on the mobile-data path.
     peerOpts.config = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
@@ -382,7 +396,9 @@
         { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
         { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
         { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
-        { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+        { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+        { urls: "turns:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+        { urls: "turns:openrelay.metered.ca:5349", username: "openrelayproject", credential: "openrelayproject" }
       ]
     };
     peer = new Peer("meoshare-" + myCode, peerOpts);
