@@ -246,7 +246,7 @@
   var ALLOWED_EXT = ["pptx", "pdf", "docx", "zip"];
   var CHUNK_SIZE = 64 * 1024;
   var ACCEPT_TIMEOUT_MS = 90 * 1000;
-  var CONNECT_TIMEOUT_MS = 15 * 1000;
+  var CONNECT_TIMEOUT_MS = 30 * 1000;
   var MIME = {
     pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -367,6 +367,24 @@
       peerOpts.path = q.get("peerPath") || "/";
       peerOpts.secure = q.get("peerSecure") === "1";
     }
+    // TURN relays so two people on different networks / mobile-carrier NAT
+    // can still connect. PeerJS cloud's own default config already includes
+    // its TURN servers, but they are a single relay path; if the direct
+    // peer-to-peer path fails across NATs and that relay is unreachable,
+    // the connection never opens and the connect timer fires — which looks
+    // like "Wrong ID". This config keeps PeerJS's relays and adds a second,
+    // free public relay (OpenRelay / Metered, demo credentials) plus extra
+    // STUN, so a cross-network connection has more than one relay path.
+    peerOpts.config = {
+      iceServers: [
+        { urls: "stun:stun.l.google.com:19302" },
+        { urls: "stun:openrelay.metered.ca:80" },
+        { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
+        { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+        { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+        { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+      ]
+    };
     peer = new Peer("meoshare-" + myCode, peerOpts);
     peer.on("open", function(){
       peerReady = true;
