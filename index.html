@@ -219,7 +219,7 @@
 
 <footer>
   Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 3 days<br>
-  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4 &bull; server
+  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.1 &bull; server
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
@@ -259,11 +259,16 @@
   //     messages to new subscribers (3 separate tests: fresh subscriber
   //     after a retained publish got nothing; re-subscribe got nothing),
   //     so a sender waiting for a retained presence would always see
-  //     "Wrong ID". Instead the receiver publishes presence every 10 s
-  //     and the sender subscribes and waits up to 15 s for a fresh
-  //     heartbeat (a retained one counts too, on brokers that deliver
-  //     it — HiveMQ does). A presence older than 25 s counts as offline.
+  //     "Wrong ID". Instead the receiver publishes presence every 3 s
+  //     (v4.1: was 10 s — even a KB file waited ~7-15 s before the
+  //     upload started, and the user called that late) and the sender
+  //     subscribes and waits up to 6 s for a fresh heartbeat (was 15 s).
+  //     A presence older than 12 s counts as offline (was 25 s).
   //     The MQTT Last Will still marks the code offline on disconnect.
+  //     v4.1 also pre-listens: as soon as a valid 6-character code is
+  //     typed in the receiver field, the page subscribes to that code's
+  //     presence topic, so by the time Send is clicked the presence is
+  //     usually already known and the wait is near zero.
   //   * File itself: ul.sto.care (free, no account, CORS * verified
   //     2026-12-10, 100 MB max, links live 3 days, 10 downloads). It
   //     accepts a plain browser multipart POST and answers JSON {url}.
@@ -299,9 +304,14 @@
   var FILEHOST_OVERRIDE = params.get("filehost") || null;
   var BROKER_OVERRIDE = params.get("broker") || null; // test hook only
   var ANSWER_TIMEOUT_MS = 90 * 1000;  // wait for Accept before "No answer"
-  var PRESENCE_TTL_MS = 25 * 1000;    // presence older than this = offline
-  var PRESENCE_REFRESH_MS = 10 * 1000; // live heartbeat interval (see below)
-  var PRESENCE_WAIT_MS = 15 * 1000;   // wait for a live presence heartbeat
+  // v4.1 speed fix (was 25 s / 10 s / 15 s): a KB file waited ~7-15 s
+  // before uploading because the sender had to wait for the next
+  // 10 s heartbeat. Heartbeat 3 s, TTL 12 s (4x the interval, so a
+  // delayed heartbeat still counts as fresh), max wait 6 s (2x the
+  // interval, so an online receiver is always found in time).
+  var PRESENCE_TTL_MS = 12 * 1000;    // presence older than this = offline
+  var PRESENCE_REFRESH_MS = 3 * 1000; // live heartbeat interval (see below)
+  var PRESENCE_WAIT_MS = 6 * 1000;    // wait for a live presence heartbeat
   var OFFER_MAX_AGE_MS = 10 * 60 * 1000; // ignore offers older than this
 
   // Broker order matters and is evidence-based (verified live 2026-12-10):
@@ -465,6 +475,10 @@
         try { p = JSON.parse(localStorage.getItem(presenceKey(code)) || "null"); } catch(e){}
         return Promise.resolve(!!(p && p.t && (Date.now() - p.t) <= PRESENCE_TTL_MS));
       },
+      // Mock check is an instant localStorage read, so pre-listening
+      // buys nothing here — no-ops kept so both signals share one API.
+      prefetchPresence: function(code){},
+      stopPrefetch: function(){},
       publishInbox: function(code, msg){
         if (bc) bc.postMessage({to: code, kind: "inbox", msg: msg});
       },
@@ -477,6 +491,11 @@
     var client = null, connected = false, everConnected = false;
     var inboxHandlers = [];
     var presenceWaiters = {};
+    // v4.1: latest presence message per topic, filled by pre-listening
+    // and by one-shot checks alike, so checkPresence() can answer at
+    // once when the receiver's heartbeat is already known.
+    var presenceCache = {};
+    var prefetchTopic = null;
     var myInboxTopic = topicFor(myCode, "inbox");
     var myPresenceTopic = topicFor(myCode, "presence");
     var reconnectTimer = null;
@@ -519,8 +538,13 @@
           try { msg = JSON.parse(payload.toString()); } catch(e){ return; }
           if (topic === myInboxTopic) {
             inboxHandlers.forEach(function(h){ h(msg); });
-          } else if (presenceWaiters[topic]) {
-            var w = presenceWaiters[topic]; delete presenceWaiters[topic]; w(msg);
+          } else {
+            // Cache every presence message (prefetch or one-shot check):
+            // a fresh heartbeat here is what makes Send start at once.
+            presenceCache[topic] = {msg: msg, at: Date.now()};
+            if (presenceWaiters[topic]) {
+              var w = presenceWaiters[topic]; delete presenceWaiters[topic]; w(msg);
+            }
           }
         });
         c.on("error", function(){ /* connect timeout / next broker handles it */ });
@@ -547,6 +571,25 @@
           function(err){ if (err) reject(err); else resolve(); });
       });
     }
+    // v4.1 pre-listening: subscribe to a code's presence topic as soon
+    // as it is typed, and keep its latest heartbeat cached. Harmless if
+    // the code is wrong or nobody is online — the cache simply stays
+    // empty/stale and checkPresence() falls back to waiting.
+    function prefetchPresence(code){
+      if (!client || !connected) return;
+      var topic = topicFor(code, "presence");
+      if (topic === prefetchTopic) return;
+      stopPrefetch();
+      prefetchTopic = topic;
+      try { client.subscribe(topic, {qos: 1}, function(){}); } catch(e){}
+    }
+    function stopPrefetch(){
+      if (prefetchTopic) {
+        var t = prefetchTopic; prefetchTopic = null;
+        delete presenceCache[t];
+        if (client && connected) { try { client.unsubscribe(t); } catch(e){} }
+      }
+    }
     return {
       connect: function(){ return loadLib().then(function(){ return tryBroker(0); }); },
       isConnected: function(){ return connected; },
@@ -567,15 +610,26 @@
       // on brokers that deliver it, but we never rely on retained: the
       // EMQX public broker does not re-deliver retained messages to new
       // subscribers — verified live 2026-12-10.)
+      prefetchPresence: prefetchPresence,
+      stopPrefetch: stopPrefetch,
       checkPresence: function(code){
         return new Promise(function(resolve){
           if (!client || !connected) { resolve(false); return; }
           var topic = topicFor(code, "presence");
+          // Fast path (v4.1): pre-listening already cached a fresh
+          // heartbeat for this code — answer at once, no waiting.
+          var cached = presenceCache[topic];
+          if (cached && cached.msg) {
+            if (cached.msg.offline) { resolve(false); return; } // Last Will: gone
+            if (cached.msg.t && (Date.now() - cached.msg.t) <= PRESENCE_TTL_MS) { resolve(true); return; }
+          }
           var done = false;
           function finish(v){
             if (done) return; done = true;
             delete presenceWaiters[topic];
-            try { client.unsubscribe(topic); } catch(e){}
+            // Leave the prefetch subscription alone — it keeps the
+            // cache fresh for the next send.
+            if (topic !== prefetchTopic) { try { client.unsubscribe(topic); } catch(e){} }
             resolve(v);
           }
           presenceWaiters[topic] = function(msg){
@@ -597,9 +651,10 @@
   var signal = MOCK_SIGNAL ? createMockSignal() : createMqttSignal();
 
   // ---- presence: this page is online under its own code --------------------
-  // A live heartbeat every PRESENCE_REFRESH_MS (10 s). Retained is NOT
-  // relied on: the EMQX public broker does not re-deliver retained
-  // messages to new subscribers (verified live 2026-12-10).
+  // A live heartbeat every PRESENCE_REFRESH_MS (3 s since v4.1).
+  // Retained is NOT relied on: the EMQX public broker does not
+  // re-deliver retained messages to new subscribers (verified live
+  // 2026-12-10).
   function postPresence(){
     return signal.publishPresence().then(function(){
       if (!online) { online = true; setStatus(true, "Online — ready to share"); }
@@ -613,6 +668,7 @@
     signal.connect().then(function(){
       postPresence();
       setInterval(postPresence, PRESENCE_REFRESH_MS);
+      maybePrefetch(); // code may already be typed before we connected
     }).catch(function(){
       setStatus(false, "Offline — signalling unavailable. Check your connection and refresh.");
       // Keep trying in the background: a broker hiccup should not need a refresh.
@@ -822,6 +878,18 @@
     if (e.key === "Enter") { e.preventDefault(); $("sendBtn").click(); }
   });
 
+  // v4.1 pre-listening: as soon as a valid 6-character code is typed,
+  // subscribe to that code's presence topic so checkPresence() usually
+  // answers from the cache instead of waiting for the next heartbeat.
+  // Only re-subscribes when the code actually changes; clearing the
+  // field or typing an invalid code stops it.
+  function maybePrefetch(){
+    var v = $("receiverCode").value.trim();
+    if (isValidCode(v) && v !== myCode) signal.prefetchPresence(v);
+    else signal.stopPrefetch();
+  }
+  $("receiverCode").addEventListener("input", maybePrefetch);
+
   $("sendBtn").addEventListener("click", function(){
     if (sending) return;
     setSendError("");
@@ -912,7 +980,8 @@
     };
     signal.onInbox(answerHandler);
 
-    // 1. Is anyone online with this code? (retained presence message)
+    // 1. Is anyone online with this code? (live presence heartbeat —
+    //    usually already cached by pre-listening, see maybePrefetch)
     //    In v3 a failed connection showed "Wrong ID" after a timeout; here
     //    the check is explicit, so a wrong or offline code shows "Wrong ID"
     //    at once — before any file is uploaded.
