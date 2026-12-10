@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Meo_Share — Share files, simply</title>
-<meta name="description" content="Meo Share — send PPTX, PDF, DOCX and ZIP files to another person with a unique code. Files go through a temporary server link and are deleted after 3 days.">
+<meta name="description" content="Meo Share — send PPTX, PDF, DOCX and ZIP files to another person with a unique code. Files go through a temporary server link and are deleted after 1 day.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
@@ -218,8 +218,8 @@
 </main>
 
 <footer>
-  Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 3 days<br>
-  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.1 &bull; server
+  Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 1 day<br>
+  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.2 &bull; server
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
@@ -270,7 +270,7 @@
   //     presence topic, so by the time Send is clicked the presence is
   //     usually already known and the wait is near zero.
   //   * File itself: ul.sto.care (free, no account, CORS * verified
-  //     2026-12-10, 100 MB max, links live 3 days, 10 downloads). It
+  //     2026-12-10, 100 MB max, links live 1 day (Max-Days: 1), 10 downloads). It
   //     accepts a plain browser multipart POST and answers JSON {url}.
   //     The offer carries the download URL, so the receiver downloads
   //     straight from the file host. VERIFIED LIVE from this build
@@ -281,10 +281,10 @@
   //     (2 of 5 live uploads from this VM; the same upload retried
   //     seconds later succeeded), so the page retries a failed upload
   //     up to 3 times before giving up.
-  //     Trade-off, stated honestly: the file sits on sto.care (3 days)
+  //     Trade-off, stated honestly: the file sits on sto.care (1 day, since v4.2)
   //     instead of going directly browser-to-browser, and unlike v3 it
   //     cannot be deleted early when the receiver declines or never
-  //     answers — it just expires after 3 days.
+  //     answers — it just expires after 1 day (since v4.2).
   //   * Rejected and why (v3 live research): tmpfiles.org (download URL
   //     is an HTML view page, not raw bytes); filebin.net (v3 — disk
   //     full 2026-12-10); transfer.sh (public instance dead since Oct
@@ -802,6 +802,10 @@
         return new Promise(function(resolve, reject){
           var xhr = new XMLHttpRequest();
           xhr.open("POST", host.url);
+          // v4.2: files expire after 1 day, not 3 (sto.care minimum is 1 day;
+          // 6 hours is not possible there). Verified live: Max-Days is in
+          // Access-Control-Allow-Headers, and the reply expiresAt is +1 day.
+          try { xhr.setRequestHeader("Max-Days", "1"); } catch(e){}
           xhr.upload.onprogress = function(e){
             if (e.lengthComputable && onProgress) onProgress(Math.round(e.loaded / e.total * 100));
           };
