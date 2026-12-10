@@ -219,7 +219,7 @@
 
 <footer>
   Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 1 day<br>
-  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.2 &bull; server
+  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.3 &bull; server
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
@@ -273,7 +273,12 @@
   //     2026-12-10, 100 MB max, links live 1 day (Max-Days: 1), 10 downloads). It
   //     accepts a plain browser multipart POST and answers JSON {url}.
   //     The offer carries the download URL, so the receiver downloads
-  //     straight from the file host. VERIFIED LIVE from this build
+  //     straight from the file host. v4.3: Accept triggers a DIRECT
+  //     browser download of that URL (native downloader, own progress)
+  //     instead of fetch() into memory + Blob + second save, which made
+  //     even a 15 MB download on a fast connection feel late; fetch+Blob
+  //     is now only the fallback if a background HEAD check finds the
+  //     link unreachable. VERIFIED LIVE from this build
   //     machine: 20 KB, 1 MB and 2 MB uploads all downloaded
   //     byte-identical, with Access-Control-Allow-Origin: * on upload
   //     and download. One quirk: sto.care intermittently answers
@@ -736,7 +741,62 @@
     });
   }
 
+  // v4.3: Accept triggers the DIRECT browser download first. v4.2 fetched
+  // the whole file into memory, assembled a Blob and only then triggered
+  // the save — double-handling that made even a 15 MB download on a fast
+  // connection feel late, and parked the whole file in RAM. A plain
+  // <a href=download> click (inside the Accept user gesture) hands the URL
+  // to the browser's native downloader, which streams straight to the
+  // Downloads folder with its own progress bar. sto.care serves the link
+  // with Content-Disposition: attachment and the original filename
+  // (verified live 2026-12-10), so the native download keeps the name
+  // even though the `download` attribute is ignored cross-origin.
   function downloadFile(meta){
+    if (!pendingOffer || pendingOffer.done) return;
+    pendingOffer.done = true;
+    var closeTimer = null;
+    function markStarted(){
+      var btn = $("acceptBtn");
+      if (btn) btn.textContent = "Download started ✓";
+      var rp = $("recvProgress");
+      if (rp) rp.hidden = true;
+    }
+    try {
+      var a = document.createElement("a");
+      a.href = meta.url; a.download = meta.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch(e) {
+      // The click itself could not start: fall back to fetch+Blob.
+      pendingOffer.done = false;
+      downloadViaFetch(meta);
+      return;
+    }
+    markStarted();
+    closeTimer = setTimeout(function(){ pendingOffer = null; hidePopup(); }, 1800);
+    // Background check (does NOT delay the normal path): if the link is
+    // unreachable the direct download cannot have worked either — cancel
+    // the close and fall back to fetch+Blob while the popup is still open.
+    // HEAD on the real sto.care host returns 200 + Access-Control-Allow-
+    // Origin:* (verified live 2026-12-10), so a failure here means the
+    // link, not CORS, is the problem.
+    fetch(meta.url, {method: "HEAD", cache: "no-store"}).then(function(res){
+      if (res.ok) return;
+      throw new Error("http " + res.status);
+    }).catch(function(){
+      if (!pendingOffer || !pendingOffer.done) return;
+      if (closeTimer) clearTimeout(closeTimer);
+      pendingOffer.done = false;
+      downloadViaFetch(meta);
+    });
+  }
+
+  // v4.2 behaviour, now only the fallback: fetch the whole file, show the
+  // in-popup progress, assemble a Blob and trigger the save.
+  function downloadViaFetch(meta){
+    var rp = $("recvProgress");
+    if (rp) rp.hidden = false;
+    var btn0 = $("acceptBtn");
+    if (btn0) btn0.textContent = "Receiving…";
     fetch(meta.url, {cache: "no-store"}).then(function(res){
       if (!res.ok) throw new Error("http " + res.status);
       var total = meta.size;
@@ -766,16 +826,9 @@
       if (btn) btn.textContent = "Download started ✓";
       setTimeout(function(){ pendingOffer = null; hidePopup(); }, 1800);
     }).catch(function(){
-      // fetch() can fail on CORS even when the link itself is fine, so fall
-      // back to a plain browser download of the same link (no CORS needed).
-      if (!pendingOffer || pendingOffer.done) return;
-      pendingOffer.done = true;
-      var a = document.createElement("a");
-      a.href = meta.url; a.download = meta.name;
-      document.body.appendChild(a); a.click(); a.remove();
-      var btn = $("acceptBtn");
-      if (btn) btn.textContent = "Download started ✓";
-      setTimeout(function(){ pendingOffer = null; hidePopup(); }, 1800);
+      if (pendingOffer) pendingOffer = null;
+      hidePopup();
+      showInfoPopup("Download failed", "The download did not finish. Please ask the sender to send the file again.");
     });
   }
   function triggerDownload(blob, name){
