@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Meo_Share — Share files, simply</title>
-<meta name="description" content="Meo Share — send PPTX, PDF, DOCX and ZIP files to another person with a unique code. Files go through a temporary server link and are deleted after 6 days.">
+<meta name="description" content="Meo Share — send PPTX, PDF, DOCX and ZIP files to another person with a unique code. Files go through a temporary server link and are deleted after 3 days.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,700;1,800&display=swap" rel="stylesheet">
@@ -218,8 +218,8 @@
 </main>
 
 <footer>
-  Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 6 days<br>
-  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v3 &bull; server
+  Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 3 days<br>
+  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4 &bull; server
 </footer>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
@@ -240,32 +240,94 @@
     zip: "application/zip"
   };
 
-  // ---- v3: server-mediated sharing (no WebRTC / PeerJS) -------------------
-  // The direct browser-to-browser path (PeerJS/WebRTC) only worked when both
-  // devices were on the SAME WiFi: on any other network the connection never
-  // opened and the sender saw "Wrong ID", even after two TURN-relay fixes.
-  // So files now go through a temporary server link instead, over plain
-  // HTTPS (which works on any network, including mobile data):
-  //   * File host + signalling store: filebin.net — free, no account, no API
-  //     key, CORS enabled (Access-Control-Allow-Origin: *), verified live
-  //     from this build machine (upload, download, 404, overwrite, DELETE,
-  //     2 MB and 40 MB files). Bins expire and are deleted 6 days after the
-  //     last update; nothing here is permanent.
-  //   * Each code gets its own bin: meoshare-<code>. The receiver's page
-  //     publishes presence.json there; the sender checks it before sending,
-  //     uploads the file there, posts offer.json, and polls answer.json.
-  //     The receiver polls offer.json, and on Accept downloads the file
-  //     straight from filebin. Trade-off, stated honestly: the file sits on
-  //     a third-party server (filebin.net) for a short time instead of going
-  //     directly browser-to-browser.
-  // Test hook (harmless in production): ?filebin=http://127.0.0.1:8003 lets
-  // the automated tests run against a local server speaking the same API.
-  var FILEBIN = (new URLSearchParams(location.search).get("filebin") || "https://filebin.net").replace(/\/$/, "");
-  var POLL_MS = 2500;                 // offer / answer polling interval
+  // ---- v4: MQTT signalling + sto.care file host (no filebin) ---------------
+  // Why v3 broke: v3 stored presence/offer/answer AND the file itself on
+  // filebin.net. On 2026-12-10 the user's phone showed "Offline" even on
+  // 4G/WiFi, and filebin answered presence uploads with HTTP 507
+  // "Insufficient storage" — its disk was full, so no presence could be
+  // published at all. v4 splits the two jobs, so one full disk can never
+  // take the page down:
+  //   * Signalling (presence / offer / answer): public MQTT brokers over
+  //     secure WebSocket — EMQX first, HiveMQ as fallback. Topics are
+  //     deterministic from the code (meoshare/v4/<code>/presence and
+  //     .../inbox). No account, no API key. WebSockets are not subject
+  //     to CORS. VERIFIED LIVE 2026-12-10 from this build machine with
+  //     the same mqtt.js library the page loads: EMQX wss connect
+  //     275 ms, retained+inbox publish/subscribe round-trip ~1 s.
+  //   * Presence is a LIVE heartbeat, NOT a retained message. Verified
+  //     live: the EMQX public broker does NOT re-deliver retained
+  //     messages to new subscribers (3 separate tests: fresh subscriber
+  //     after a retained publish got nothing; re-subscribe got nothing),
+  //     so a sender waiting for a retained presence would always see
+  //     "Wrong ID". Instead the receiver publishes presence every 10 s
+  //     and the sender subscribes and waits up to 15 s for a fresh
+  //     heartbeat (a retained one counts too, on brokers that deliver
+  //     it — HiveMQ does). A presence older than 25 s counts as offline.
+  //     The MQTT Last Will still marks the code offline on disconnect.
+  //   * File itself: ul.sto.care (free, no account, CORS * verified
+  //     2026-12-10, 100 MB max, links live 3 days, 10 downloads). It
+  //     accepts a plain browser multipart POST and answers JSON {url}.
+  //     The offer carries the download URL, so the receiver downloads
+  //     straight from the file host. VERIFIED LIVE from this build
+  //     machine: 20 KB, 1 MB and 2 MB uploads all downloaded
+  //     byte-identical, with Access-Control-Allow-Origin: * on upload
+  //     and download. One quirk: sto.care intermittently answers
+  //     403 {"message":"Uploads from this network are blocked."}
+  //     (2 of 5 live uploads from this VM; the same upload retried
+  //     seconds later succeeded), so the page retries a failed upload
+  //     up to 3 times before giving up.
+  //     Trade-off, stated honestly: the file sits on sto.care (3 days)
+  //     instead of going directly browser-to-browser, and unlike v3 it
+  //     cannot be deleted early when the receiver declines or never
+  //     answers — it just expires after 3 days.
+  //   * Rejected and why (v3 live research): tmpfiles.org (download URL
+  //     is an HTML view page, not raw bytes); filebin.net (v3 — disk
+  //     full 2026-12-10); transfer.sh (public instance dead since Oct
+  //     2026); 0x0.st (uploads disabled); catbox.moe (no CORS headers);
+  //     gofile (download redirects to a landing page); ntfy.sh as
+  //     signalling (free tier 250 messages/day/IP — a 10 s heartbeat
+  //     would burn that in ~7 hours); jsonstorage.net (256 req/day).
+  // Test hooks (harmless in production):
+  //   ?signal=mock — in-memory/BroadcastChannel signalling between tabs
+  //     of the same browser, no MQTT needed.
+  //   ?filehost=http://127.0.0.1:PORT — use a local mock file host that
+  //     speaks the same POST-multipart -> {"url": ...} API.
+  //   ?broker=wss://host:port/mqtt — use one MQTT broker instead of the
+  //     built-in list (lets tests run against a local broker).
+  var params = new URLSearchParams(location.search);
+  var MOCK_SIGNAL = params.get("signal") === "mock";
+  var FILEHOST_OVERRIDE = params.get("filehost") || null;
+  var BROKER_OVERRIDE = params.get("broker") || null; // test hook only
   var ANSWER_TIMEOUT_MS = 90 * 1000;  // wait for Accept before "No answer"
-  var PRESENCE_TTL_MS = 120 * 1000;   // presence older than this = offline
-  var PRESENCE_REFRESH_MS = 45 * 1000;
+  var PRESENCE_TTL_MS = 25 * 1000;    // presence older than this = offline
+  var PRESENCE_REFRESH_MS = 10 * 1000; // live heartbeat interval (see below)
+  var PRESENCE_WAIT_MS = 15 * 1000;   // wait for a live presence heartbeat
   var OFFER_MAX_AGE_MS = 10 * 60 * 1000; // ignore offers older than this
+
+  // Broker order matters and is evidence-based (verified live 2026-12-10):
+  // EMQX first — wss connect 275 ms, full publish/subscribe round-trip
+  // in ~1 s from this VM. HiveMQ second — its wss handshake took 20.7 s
+  // from this VM and it never answered MQTT CONNECT within 25 s, so it is
+  // only a fallback. On a normal phone both should be fast; the order
+  // only decides which one both sides normally land on (both sides must
+  // be on the SAME broker to see each other).
+  var MQTT_BROKERS = BROKER_OVERRIDE ? [BROKER_OVERRIDE] : [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt"
+  ];
+  var MQTT_LIBS = [
+    "https://unpkg.com/mqtt/dist/mqtt.min.js",
+    "https://cdn.jsdelivr.net/npm/mqtt/dist/mqtt.min.js"
+  ];
+  // One file host only. tmpfiles.org was deliberately NOT used: the v3
+  // live research found its download URL serves an HTML view page, not raw
+  // bytes, so fetch() would save HTML as the file and Accept -> auto-download
+  // would break. If sto.care fails, the send fails honestly instead.
+  var FILEHOSTS = FILEHOST_OVERRIDE
+    ? [{name: "mock", url: FILEHOST_OVERRIDE, field: "file"}]
+    : [
+        {name: "sto.care", url: "https://ul.sto.care/", field: "file"}
+      ];
 
   function $(id){ return document.getElementById(id); }
   function formatSize(bytes){
@@ -363,68 +425,224 @@
     $("statusText").textContent = text;
   }
 
-  // ---- filebin helpers (plain HTTPS; all uploads use Content-Type
-  // text/plain so the requests stay "simple" and need no CORS preflight) ----
-  function binUrl(code, name){
-    return FILEBIN + "/meoshare-" + code + "/" + encodeURIComponent(name);
-  }
-  function fbGetJson(code, name){
-    // Resolves null when the file does not exist (404 = nothing there yet);
-    // rejects on any other HTTP error or network failure.
-    return fetch(binUrl(code, name), {cache: "no-store"}).then(function(r){
-      if (r.status === 404) return null;
-      if (!r.ok) throw new Error("http " + r.status);
-      return r.json();
+  // ---- signalling -----------------------------------------------------------
+  function topicFor(code, kind){ return "meoshare/v4/" + code + "/" + kind; }
+  function loadScript(src){
+    return new Promise(function(resolve, reject){
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function(){ resolve(); };
+      s.onerror = function(){ reject(new Error("script load failed: " + src)); };
+      document.head.appendChild(s);
     });
-  }
-  function fbPostJson(code, name, obj){
-    return fetch(binUrl(code, name), {
-      method: "POST",
-      headers: {"Content-Type": "text/plain"},
-      body: JSON.stringify(obj)
-    }).then(function(r){
-      if (!r.ok) throw new Error("http " + r.status);
-      return r.json().catch(function(){ return null; });
-    });
-  }
-  function fbDelete(code, name){
-    // Best-effort cleanup; failures are ignored on purpose.
-    return fetch(binUrl(code, name), {method: "DELETE"}).catch(function(){});
   }
 
+  // Mock signalling for offline tests (?signal=mock): presence lives in
+  // localStorage (shared between tabs), inbox messages travel over a
+  // BroadcastChannel (same browser, two tabs = sender + receiver).
+  function createMockSignal(){
+    var bc = ("BroadcastChannel" in window) ? new BroadcastChannel("meoshare-v4-mock") : null;
+    var inboxHandlers = [];
+    function presenceKey(code){ return "meoshare-v4-presence-" + code; }
+    if (bc) bc.onmessage = function(ev){
+      var m = ev.data || {};
+      if (m.to === myCode && m.kind === "inbox") {
+        inboxHandlers.forEach(function(h){ h(m.msg); });
+      }
+    };
+    return {
+      connect: function(){ return Promise.resolve(); },
+      isConnected: function(){ return true; },
+      publishPresence: function(){
+        try { localStorage.setItem(presenceKey(myCode), JSON.stringify({code: myCode, t: Date.now()})); } catch(e){}
+        return Promise.resolve();
+      },
+      publishOfflinePresence: function(){
+        try { localStorage.removeItem(presenceKey(myCode)); } catch(e){}
+      },
+      checkPresence: function(code){
+        var p = null;
+        try { p = JSON.parse(localStorage.getItem(presenceKey(code)) || "null"); } catch(e){}
+        return Promise.resolve(!!(p && p.t && (Date.now() - p.t) <= PRESENCE_TTL_MS));
+      },
+      publishInbox: function(code, msg){
+        if (bc) bc.postMessage({to: code, kind: "inbox", msg: msg});
+      },
+      onInbox: function(h){ inboxHandlers.push(h); }
+    };
+  }
+
+  // Real signalling over public MQTT brokers (secure WebSocket).
+  function createMqttSignal(){
+    var client = null, connected = false, everConnected = false;
+    var inboxHandlers = [];
+    var presenceWaiters = {};
+    var myInboxTopic = topicFor(myCode, "inbox");
+    var myPresenceTopic = topicFor(myCode, "presence");
+    var reconnectTimer = null;
+
+    function loadLib(){
+      if (typeof window.mqtt !== "undefined") return Promise.resolve();
+      return loadScript(MQTT_LIBS[0]).catch(function(){ return loadScript(MQTT_LIBS[1]); });
+    }
+    function tryBroker(idx){
+      return new Promise(function(resolve, reject){
+        if (idx >= MQTT_BROKERS.length) { reject(new Error("no broker reachable")); return; }
+        var url = MQTT_BROKERS[idx];
+        var c;
+        try {
+          c = window.mqtt.connect(url, {
+            clientId: "meo-" + myCode + "-" + Math.random().toString(36).slice(2, 8),
+            keepalive: 30,
+            connectTimeout: 8000,
+            reconnectPeriod: 0,
+            will: {
+              topic: myPresenceTopic,
+              payload: JSON.stringify({code: myCode, offline: true, t: Date.now()}),
+              retain: true, qos: 1
+            }
+          });
+        } catch(e) { tryBroker(idx + 1).then(resolve, reject); return; }
+        var settled = false;
+        var timer = setTimeout(function(){
+          if (!settled) { settled = true; try { c.end(true); } catch(e){} tryBroker(idx + 1).then(resolve, reject); }
+        }, 9000);
+        c.on("connect", function(){
+          if (settled) { try { c.end(true); } catch(e){} return; }
+          settled = true; clearTimeout(timer);
+          client = c; connected = true; everConnected = true;
+          c.subscribe(myInboxTopic, {qos: 1}, function(){});
+          resolve();
+        });
+        c.on("message", function(topic, payload){
+          var msg = null;
+          try { msg = JSON.parse(payload.toString()); } catch(e){ return; }
+          if (topic === myInboxTopic) {
+            inboxHandlers.forEach(function(h){ h(msg); });
+          } else if (presenceWaiters[topic]) {
+            var w = presenceWaiters[topic]; delete presenceWaiters[topic]; w(msg);
+          }
+        });
+        c.on("error", function(){ /* connect timeout / next broker handles it */ });
+        c.on("close", function(){
+          if (client === c) { client = null; connected = false; scheduleReconnect(); }
+        });
+      });
+    }
+    function scheduleReconnect(){
+      if (reconnectTimer) return;
+      reconnectTimer = setTimeout(function(){
+        reconnectTimer = null;
+        if (!connected) {
+          tryBroker(0).then(function(){ publishPresence(); }).catch(function(){ scheduleReconnect(); });
+        }
+      }, 3000);
+    }
+    function publishPresence(){
+      if (!client || !connected) return Promise.reject(new Error("not connected"));
+      return new Promise(function(resolve, reject){
+        client.publish(myPresenceTopic,
+          JSON.stringify({code: myCode, t: Date.now()}),
+          {qos: 1, retain: true},
+          function(err){ if (err) reject(err); else resolve(); });
+      });
+    }
+    return {
+      connect: function(){ return loadLib().then(function(){ return tryBroker(0); }); },
+      isConnected: function(){ return connected; },
+      wasEverConnected: function(){ return everConnected; },
+      publishPresence: publishPresence,
+      publishOfflinePresence: function(){
+        if (client && connected) {
+          try {
+            client.publish(myPresenceTopic,
+              JSON.stringify({code: myCode, offline: true, t: Date.now()}),
+              {qos: 1, retain: true});
+          } catch(e){}
+        }
+      },
+      // Presence is a LIVE heartbeat: the receiver publishes it every
+      // PRESENCE_REFRESH_MS, so we subscribe and wait up to
+      // PRESENCE_WAIT_MS for a fresh one. (A retained message counts too
+      // on brokers that deliver it, but we never rely on retained: the
+      // EMQX public broker does not re-deliver retained messages to new
+      // subscribers — verified live 2026-12-10.)
+      checkPresence: function(code){
+        return new Promise(function(resolve){
+          if (!client || !connected) { resolve(false); return; }
+          var topic = topicFor(code, "presence");
+          var done = false;
+          function finish(v){
+            if (done) return; done = true;
+            delete presenceWaiters[topic];
+            try { client.unsubscribe(topic); } catch(e){}
+            resolve(v);
+          }
+          presenceWaiters[topic] = function(msg){
+            finish(!!(msg && !msg.offline && msg.t && (Date.now() - msg.t) <= PRESENCE_TTL_MS));
+          };
+          client.subscribe(topic, {qos: 1}, function(err){ if (err) finish(false); });
+          setTimeout(function(){ finish(false); }, PRESENCE_WAIT_MS);
+        });
+      },
+      publishInbox: function(code, msg){
+        if (client && connected) {
+          try { client.publish(topicFor(code, "inbox"), JSON.stringify(msg), {qos: 1}); } catch(e){}
+        }
+      },
+      onInbox: function(h){ inboxHandlers.push(h); }
+    };
+  }
+
+  var signal = MOCK_SIGNAL ? createMockSignal() : createMqttSignal();
+
   // ---- presence: this page is online under its own code --------------------
+  // A live heartbeat every PRESENCE_REFRESH_MS (10 s). Retained is NOT
+  // relied on: the EMQX public broker does not re-deliver retained
+  // messages to new subscribers (verified live 2026-12-10).
   function postPresence(){
-    return fbPostJson(myCode, "presence.json", {code: myCode, t: Date.now()}).then(function(){
+    return signal.publishPresence().then(function(){
       if (!online) { online = true; setStatus(true, "Online — ready to share"); }
     }).catch(function(){
       if (online) { online = false; setStatus(false, "Offline — reconnecting…"); }
       else { setStatus(false, "Offline — check your connection and refresh."); }
     });
   }
-  postPresence();
-  setInterval(postPresence, PRESENCE_REFRESH_MS);
+  function startSignal(){
+    setStatus(null, "Connecting…");
+    signal.connect().then(function(){
+      postPresence();
+      setInterval(postPresence, PRESENCE_REFRESH_MS);
+    }).catch(function(){
+      setStatus(false, "Offline — signalling unavailable. Check your connection and refresh.");
+      // Keep trying in the background: a broker hiccup should not need a refresh.
+      setTimeout(startSignal, 15000);
+    });
+  }
+  startSignal();
   window.addEventListener("pagehide", function(){
-    try { fetch(binUrl(myCode, "presence.json"), {method: "DELETE", keepalive: true}).catch(function(){}); } catch(e){}
+    try { signal.publishOfflinePresence(); } catch(e){}
   });
 
-  // ---- receiving: poll my own bin for an offer ------------------------------
+  // ---- receiving: offers arrive on my inbox topic ---------------------------
   var pendingOffer = null;
   var seenOfferId = null;
-  function pollOffers(){
+  signal.onInbox(function(msg){
+    if (!msg || msg.type === "offer") handleOffer(msg);
+    // Answers are handled by the sender's own one-shot waiter (see startSend).
+  });
+  function handleOffer(offer){
+    if (!offer || offer.type !== "offer") return;
     if (pendingOffer) return;
-    fbGetJson(myCode, "offer.json").then(function(offer){
-      if (!offer || offer.type !== "offer") return;
-      if (offer.id === seenOfferId) return;
-      if (!offer.name || typeof offer.size !== "number" || offer.size <= 0 || offer.size > MAX_SIZE) return;
-      if (offer.from === myCode) return;
-      if (Date.now() - (offer.ts || 0) > OFFER_MAX_AGE_MS) return;
-      seenOfferId = offer.id;
-      pendingOffer = { meta: offer, done: false, accepted: false };
-      showIncomingPopup(offer);
-    }).catch(function(){ /* transient error — keep polling */ });
+    if (offer.id === seenOfferId) return;
+    if (!offer.name || typeof offer.size !== "number" || offer.size <= 0 || offer.size > MAX_SIZE) return;
+    if (!offer.url) return;
+    if (offer.from === myCode) return;
+    if (Date.now() - (offer.ts || 0) > OFFER_MAX_AGE_MS) return;
+    seenOfferId = offer.id;
+    pendingOffer = { meta: offer, done: false, accepted: false };
+    showIncomingPopup(offer);
   }
-  setInterval(pollOffers, POLL_MS);
-  pollOffers();
 
   function showIncomingPopup(meta){
     popupMode = "incoming";
@@ -451,20 +669,19 @@
       var rp = $("recvProgress");
       if (rp) rp.hidden = false;
       // Tell the sender first, then download — the sender is waiting on it.
-      fbPostJson(meta.from, "answer.json", {type: "accept", id: meta.id, ts: Date.now()}).catch(function(){});
+      signal.publishInbox(meta.from, {type: "accept", id: meta.id, ts: Date.now()});
       downloadFile(meta);
     });
     $("declineBtn").addEventListener("click", function(){
       if (!pendingOffer) { hidePopup(); return; }
-      fbPostJson(meta.from, "answer.json", {type: "decline", id: meta.id, ts: Date.now()}).catch(function(){});
-      fbDelete(myCode, "offer.json");
+      signal.publishInbox(meta.from, {type: "decline", id: meta.id, ts: Date.now()});
       pendingOffer = null;
       hidePopup();
     });
   }
 
   function downloadFile(meta){
-    fetch(binUrl(myCode, meta.file), {cache: "no-store"}).then(function(res){
+    fetch(meta.url, {cache: "no-store"}).then(function(res){
       if (!res.ok) throw new Error("http " + res.status);
       var total = meta.size;
       var received = 0;
@@ -488,20 +705,73 @@
     }).then(function(blob){
       if (!pendingOffer || pendingOffer.done) return;
       pendingOffer.done = true;
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement("a");
-      a.href = url; a.download = meta.name;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(url); }, 60 * 1000);
+      triggerDownload(blob, meta.name);
       var btn = $("acceptBtn");
       if (btn) btn.textContent = "Download started ✓";
-      fbDelete(myCode, "offer.json");
       setTimeout(function(){ pendingOffer = null; hidePopup(); }, 1800);
     }).catch(function(){
-      if (pendingOffer) pendingOffer = null;
-      hidePopup();
-      showInfoPopup("Download failed", "The download did not finish. Please ask the sender to send the file again.");
+      // fetch() can fail on CORS even when the link itself is fine, so fall
+      // back to a plain browser download of the same link (no CORS needed).
+      if (!pendingOffer || pendingOffer.done) return;
+      pendingOffer.done = true;
+      var a = document.createElement("a");
+      a.href = meta.url; a.download = meta.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      var btn = $("acceptBtn");
+      if (btn) btn.textContent = "Download started ✓";
+      setTimeout(function(){ pendingOffer = null; hidePopup(); }, 1800);
     });
+  }
+  function triggerDownload(blob, name){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 60 * 1000);
+  }
+
+  // ---- file host: upload to ul.sto.care --------------------------------------
+  // sto.care intermittently answers 403 "Uploads from this network are
+  // blocked" (2 of 5 live uploads from the build VM; the same upload
+  // retried seconds later succeeded), so a failed upload is retried up
+  // to 3 times on the same host (1.5 s apart) before giving up.
+  function uploadFile(file, onProgress){
+    var i = 0;
+    function attempt(){
+      if (i >= FILEHOSTS.length) return Promise.reject(new Error("all file hosts failed"));
+      var host = FILEHOSTS[i++];
+      var tries = 0;
+      function tryOnce(){
+        tries++;
+        return new Promise(function(resolve, reject){
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", host.url);
+          xhr.upload.onprogress = function(e){
+            if (e.lengthComputable && onProgress) onProgress(Math.round(e.loaded / e.total * 100));
+          };
+          xhr.onload = function(){
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try {
+                var d = JSON.parse(xhr.responseText);
+                if (d && d.url) { resolve({url: d.url, host: host.name}); return; }
+              } catch(e){}
+              reject(new Error("bad response from " + host.name));
+            } else {
+              reject(new Error(host.name + " http " + xhr.status));
+            }
+          };
+          xhr.onerror = function(){ reject(new Error(host.name + " network error")); };
+          var fd = new FormData();
+          fd.append(host.field, file, file.name);
+          xhr.send(fd);
+        }).catch(function(err){
+          if (tries < 3) return sleep(1500).then(tryOnce);
+          return attempt();
+        });
+      }
+      return tryOnce();
+    }
+    return attempt();
   }
 
   function setSendStatus(html, spinning){
@@ -582,121 +852,100 @@
 
     var offerId = "o" + Date.now().toString(36) + Math.floor(Math.random() * 1000000).toString(36);
     var finished = false;
-    var answerTimer = null, pollTimer = null;
+    var answerTimer = null;
+    var answerHandler = null;
 
-    function stopTimers(){
+    function stopWaiting(){
       if (answerTimer) clearTimeout(answerTimer);
-      if (pollTimer) clearInterval(pollTimer);
-      answerTimer = null; pollTimer = null;
+      answerTimer = null;
     }
     function failWrongId(){
       if (finished) return;
-      finished = true; stopTimers();
+      finished = true; stopWaiting();
       resetSendUI(); setSendStatus("");
       showInfoPopup("Wrong ID", "No one is online with the code " + code + ". Please check the code and try again.");
     }
     function failDeclined(){
       if (finished) return;
-      finished = true; stopTimers();
+      finished = true; stopWaiting();
       resetSendUI(); setSendStatus("");
       showInfoPopup("Declined", "The receiver declined your file.");
     }
     function failNoAnswer(){
       if (finished) return;
-      finished = true; stopTimers();
-      // Nobody answered: remove the uploaded file + offer so nothing is
-      // left sitting on the server for this code.
-      fbDelete(code, selectedFile.name);
-      fbDelete(code, "offer.json");
+      finished = true; stopWaiting();
       resetSendUI(); setSendStatus("");
       showInfoPopup("No answer", "The receiver didn't answer. Make sure they have the page open and try again.");
     }
     function failSend(){
       if (finished) return;
-      finished = true; stopTimers();
+      finished = true; stopWaiting();
       resetSendUI(); setSendStatus("");
       showInfoPopup("Send failed", "Something went wrong while sending. Please try again.");
     }
     function failNotConnected(){
       if (finished) return;
-      finished = true; stopTimers();
+      finished = true; stopWaiting();
       resetSendUI(); setSendStatus("");
       showInfoPopup("Not connected", "Could not reach the sharing service. Please check your connection and try again.");
     }
 
-    // 1. Is anyone online with this code? (presence.json, fresh timestamp)
-    //    In the old direct version a failed connection showed "Wrong ID"
-    //    after a timeout; here the check is explicit, so a wrong or offline
-    //    code shows "Wrong ID" at once — before any file is uploaded.
-    fbGetJson(code, "presence.json").then(function(presence){
+    // Listen for the answer on MY inbox before doing anything else.
+    answerHandler = function(answer){
+      if (finished || !answer || answer.id !== offerId) return;
+      if (answer.type === "accept") {
+        finished = true; stopWaiting();
+        setSendStatus("Sent!", false);
+        setProgress(100);
+        $("sendBtn").textContent = "Sent!";
+        setTimeout(function(){
+          resetSendUI();
+          setSendStatus("");
+          $("receiverCode").value = "";
+          selectedFile = null;
+          $("fileInput").value = "";
+          $("chosenFile").textContent = "";
+        }, 2500);
+      } else if (answer.type === "decline") {
+        failDeclined();
+      }
+    };
+    signal.onInbox(answerHandler);
+
+    // 1. Is anyone online with this code? (retained presence message)
+    //    In v3 a failed connection showed "Wrong ID" after a timeout; here
+    //    the check is explicit, so a wrong or offline code shows "Wrong ID"
+    //    at once — before any file is uploaded.
+    signal.checkPresence(code).then(function(isOnline){
       if (finished) return;
-      if (!presence || !presence.t || (Date.now() - presence.t) > PRESENCE_TTL_MS) { failWrongId(); return; }
-      // Clear any stale answer in MY bin from an earlier send (answers are
-      // posted by the receiver to the sender's bin, not the receiver's).
-      fbDelete(myCode, "answer.json");
-      uploadFile();
+      if (!isOnline) { failWrongId(); return; }
+      uploadStep();
     }).catch(function(){ failNotConnected(); });
 
-    // 2. Upload the file to the receiver's bin (XHR gives upload progress).
-    function uploadFile(){
+    // 2. Upload the file to sto.care, with progress.
+    function uploadStep(){
       setSendStatus("Uploading… 0%", true);
-      var xhr = new XMLHttpRequest();
-      xhr.open("POST", binUrl(code, selectedFile.name));
-      xhr.setRequestHeader("Content-Type", "text/plain");
-      xhr.upload.onprogress = function(e){
-        if (e.lengthComputable) {
-          var pct = Math.min(100, Math.round(e.loaded / e.total * 100));
-          setProgress(pct);
-          setSendStatus("Uploading… " + pct + "%", true);
-        }
-      };
-      xhr.onload = function(){
+      uploadFile(selectedFile, function(pct){
+        setProgress(pct);
+        setSendStatus("Uploading… " + pct + "%", true);
+      }).then(function(up){
         if (finished) return;
-        if (xhr.status === 200 || xhr.status === 201) { postOffer(); }
-        else { failSend(); }
-      };
-      xhr.onerror = function(){ failSend(); };
-      xhr.send(selectedFile);
-    }
-
-    // 3. Post the offer, then wait for the receiver's answer.
-    function postOffer(){
-      var offer = {id: offerId, type: "offer", name: selectedFile.name, size: selectedFile.size, from: myCode, file: selectedFile.name, ts: Date.now()};
-      fbPostJson(code, "offer.json", offer).then(function(){
-        if (finished) return;
-        setProgress(100);
-        setSendStatus("Waiting for accept…", true);
-        pollTimer = setInterval(checkAnswer, POLL_MS);
-        answerTimer = setTimeout(function(){ failNoAnswer(); }, ANSWER_TIMEOUT_MS);
-        checkAnswer();
+        postOffer(up.url);
       }).catch(function(){ failSend(); });
     }
-    function checkAnswer(){
-      if (finished) return;
-      fbGetJson(myCode, "answer.json").then(function(answer){
-        if (finished || !answer) return;
-        if (answer.id !== offerId) return; // stale answer from an earlier send
-        if (answer.type === "accept") {
-          finished = true; stopTimers();
-          setSendStatus("Sent!", false);
-          setProgress(100);
-          $("sendBtn").textContent = "Sent!";
-          setTimeout(function(){
-            resetSendUI();
-            setSendStatus("");
-            $("receiverCode").value = "";
-            selectedFile = null;
-            $("fileInput").value = "";
-            $("chosenFile").textContent = "";
-          }, 2500);
-        } else if (answer.type === "decline") {
-          failDeclined();
-        }
-      }).catch(function(){ /* transient — keep waiting until the timeout */ });
+
+    // 3. Post the offer to the receiver's inbox, then wait for the answer.
+    function postOffer(fileUrl){
+      var offer = {id: offerId, type: "offer", name: selectedFile.name, size: selectedFile.size, from: myCode, url: fileUrl, ts: Date.now()};
+      signal.publishInbox(code, offer);
+      setProgress(100);
+      setSendStatus("Waiting for accept…", true);
+      answerTimer = setTimeout(function(){ failNoAnswer(); }, ANSWER_TIMEOUT_MS);
     }
   }
 })();
 
 </script>
+
 </body>
 </html>
