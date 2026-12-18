@@ -55,8 +55,8 @@
   }
   .theme-toggle:hover{border-color:var(--gold)}
   .theme-toggle svg{width:20px;height:20px;display:block}
-  main{max-width:1100px;margin:0 auto;padding:28px 20px 40px}
-  .hero{text-align:center;margin:6px 0 26px}
+  .layout{display:flex;align-items:stretch;min-height:calc(100vh - 79px)} .sidebar{width:228px;flex:0 0 228px;background:var(--card);border-right:2px solid var(--line);padding:28px 16px} .sidebar nav{display:flex;flex-direction:column;gap:8px;position:sticky;top:24px} .side-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-left:4px solid transparent;border-radius:8px;padding:13px 14px;font-family:inherit;font-size:17px;font-weight:700;color:var(--muted);cursor:pointer} .side-link:hover{background:var(--field);color:var(--ink)} .side-link.active{background:var(--soft-green);color:var(--green);border-left-color:var(--accent)} .side-dot{width:9px;height:9px;border-radius:50%;background:var(--line);flex:0 0 auto} .side-link.active .side-dot{background:#2e9e5b} .content{flex:1;min-width:0} main{max-width:1100px;margin:0 auto;padding:28px 20px 40px}
+  .how-box{background:var(--soft-green);border:2px solid var(--soft-green-line);border-radius:14px;padding:16px 20px;margin-bottom:20px;font-size:16px;line-height:1.55} .how-box b{font-size:17px} .how-box ul{margin:8px 0 0;padding-left:20px} .how-box li{margin:3px 0} .device-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:var(--field);margin-bottom:12px;cursor:pointer} .device-row:hover{border-color:var(--accent)} .device-row input,.select-all-row input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto;cursor:pointer} .device-code{font-size:21px;font-weight:800;letter-spacing:1px} .device-type{color:var(--muted);font-size:15px;margin-top:2px} .device-online{margin-left:auto;color:var(--accent);font-size:14px;font-weight:700;white-space:nowrap} .device-empty{border:2px dashed var(--line);border-radius:12px;text-align:center;padding:34px 18px;color:var(--muted);font-size:17px;margin-bottom:12px} .select-all-row{display:flex;align-items:center;gap:12px;padding:6px 4px 14px;font-size:17px;font-weight:700;cursor:pointer} .select-all-row .count{color:var(--muted);font-weight:400;font-size:15px} .device-block{margin-top:26px;border-top:2px solid var(--line);padding-top:22px} .device-block h3{margin:0 0 14px;font-size:22px} .wide-send{width:100%;min-height:62px;margin-top:16px} .result-row{display:flex;justify-content:space-between;gap:14px;padding:10px 14px;border:2px solid var(--line);border-radius:10px;margin-top:10px;font-size:16px;background:var(--field)} .result-waiting{color:var(--muted);font-weight:700} .result-sent{color:var(--accent);font-weight:800} .result-declined{color:var(--danger);font-weight:800} @media (max-width:720px){.layout{flex-direction:column;min-height:0} .sidebar{width:auto;flex:none;border-right:none;border-bottom:2px solid var(--line);padding:12px 14px} .sidebar nav{flex-direction:row;position:static} .side-link{flex:1;justify-content:center;border-left:none;border-bottom:4px solid transparent;font-size:16px;padding:11px 6px;text-align:center} .side-link.active{border-bottom-color:var(--accent)}} .hero{text-align:center;margin:6px 0 26px}
   .hero h2{font-size:42px;margin:0 0 8px;line-height:1.15}
   .hero p{margin:0;color:var(--muted);font-size:19px}
   .card{
@@ -175,7 +175,7 @@
   </div>
 </header>
 
-<main>
+<div class="layout"> <aside class="sidebar"> <nav aria-label="Main"> <button class="side-link active" id="navCode" type="button" aria-current="page"><span class="side-dot"></span>Send by Code</button> <button class="side-link" id="navDevices" type="button"><span class="side-dot"></span>Available Device</button> </nav> </aside> <div class="content"> <main> <div id="pageCode">
   <div class="hero">
     <h2>Share files, simply.</h2>
     <p>No account needed &mdash; just share your code.</p>
@@ -196,9 +196,9 @@
         <input class="field" id="receiverCode" type="text" placeholder="Receiver&rsquo;s code, e.g. 7891Xy"
                maxlength="6" autocomplete="off" spellcheck="false" aria-label="Receiver's code">
         <div class="file-row">
-          <input type="file" id="fileInput" accept=".pptx,.pdf,.docx,.zip" hidden>
+          <input type="file" id="fileInput" accept=".pptx,.pdf,.docx,.zip,.jpg,.jpeg,.png" hidden>
           <button class="file-btn" id="chooseBtn" type="button">
-            <b>Choose File</b><span class="types">&bull; PPTX &bull; PDF &bull; DOCX &bull; ZIP</span>
+            <b>Choose File</b><span class="types">&bull; PPTX &bull; PDF &bull; DOCX &bull; ZIP &bull; JPG &bull; JPEG &bull; PNG</span>
             <span class="chosen" id="chosenFile"></span>
           </button>
         </div>
@@ -215,13 +215,13 @@
       <div class="error" id="sendError" role="alert"></div>
     </div>
   </section>
-  <section class="card send-card text-card" aria-label="Send text"> <h2>Send Text</h2> <p class="sub">Enter the receiver&rsquo;s code and type your text</p> <div class="send-grid"> <div> <input class="field" id="textReceiverCode" type="text" placeholder="Receiver&rsquo;s code, e.g. 7891Xy" maxlength="6" autocomplete="off" spellcheck="false" aria-label="Receiver's code for text"> <div class="text-row"> <textarea class="field" id="textInput" placeholder="Type or paste text here, e.g. a code from your phone" maxlength="5000" aria-label="Text to send"></textarea> </div> </div> <button class="send-btn" id="sendTextBtn" type="button">Send Text</button> </div> <div class="send-status"> <div class="status-line" id="textStatus"></div> <div class="error" id="textError" role="alert"></div> </div> </section> </main>
+  <section class="card send-card text-card" aria-label="Send text"> <h2>Send Text</h2> <p class="sub">Enter the receiver&rsquo;s code and type your text</p> <div class="send-grid"> <div> <input class="field" id="textReceiverCode" type="text" placeholder="Receiver&rsquo;s code, e.g. 7891Xy" maxlength="6" autocomplete="off" spellcheck="false" aria-label="Receiver's code for text"> <div class="text-row"> <textarea class="field" id="textInput" placeholder="Type or paste text here, e.g. a code from your phone" maxlength="5000" aria-label="Text to send"></textarea> </div> </div> <button class="send-btn" id="sendTextBtn" type="button">Send Text</button> </div> <div class="send-status"> <div class="status-line" id="textStatus"></div> <div class="error" id="textError" role="alert"></div> </div> </section> </div> <section id="pageDevices" hidden aria-label="Available devices"> <div class="hero"> <h2>Available Device</h2> <p>Devices online on Meo Share right now.</p> </div> <section class="card send-card" aria-label="Online devices"> <h2>Online Devices</h2> <p class="sub">Select one or more devices, then send a file or text to all of them.</p> <div class="how-box"><b>How it works</b><ul><li>Devices with Meo Share open right now appear here automatically.</li><li>Same WiFi is not needed &mdash; any internet connection works, including mobile data.</li><li>Tick the devices you want, or use Select All, then choose a file or write text and send.</li><li>The receiver must accept before the file downloads or the text can be copied.</li><li>Both sides must keep this page open. A device disappears from the list when its page is closed.</li><li>Anyone online can see your code and device type in this list.</li></ul></div> <label class="select-all-row"><input type="checkbox" id="selectAllDevices"> Select All <span class="count" id="deviceCount"></span></label> <div id="deviceList"><div class="device-empty">No device available right now</div></div> <div class="device-block"> <h3>Send a File</h3> <input type="file" id="deviceFileInput" accept=".pptx,.pdf,.docx,.zip,.jpg,.jpeg,.png" hidden> <button class="file-btn" id="deviceChooseBtn" type="button"><b>Choose File</b><span class="types">&bull; PPTX &bull; PDF &bull; DOCX &bull; ZIP &bull; JPG &bull; JPEG &bull; PNG</span><span class="chosen" id="deviceChosenFile"></span></button> <button class="send-btn wide-send" id="deviceSendBtn" type="button">Send File to Selected</button> <div class="send-status"><div class="status-line" id="deviceStatus"></div> <div class="progress-wrap" id="deviceProgressWrap" hidden><span class="lbl">Progress:</span><div class="progress"><div id="deviceProgressBar"></div></div><span class="pct" id="deviceProgressPct">0%</span></div> <div class="error" id="deviceError" role="alert"></div><div id="deviceResults"></div></div> </div> <div class="device-block"> <h3>Send Text</h3> <textarea class="field" id="deviceTextInput" placeholder="Type or paste text here, e.g. a code from your phone" maxlength="5000" aria-label="Text to send to selected devices"></textarea> <button class="send-btn wide-send" id="deviceSendTextBtn" type="button">Send Text to Selected</button> <div class="send-status"><div class="status-line" id="deviceTextStatus"></div><div class="error" id="deviceTextError" role="alert"></div><div id="deviceTextResults"></div></div> </div> </section> </section> </main>
   
 
 <footer>
   Both people need to be online <span class="sep">&bull;</span> Files go through a temporary server link <span class="sep">&bull;</span> Deleted after 1 day<br>
-  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> v4.4 &bull; server
-</footer>
+  Up to 40 MB <span class="sep">&bull;</span> PPTX <span class="sep">&bull;</span> PDF <span class="sep">&bull;</span> DOCX <span class="sep">&bull;</span> ZIP <span class="sep">&bull;</span> JPG <span class="sep">&bull;</span> JPEG <span class="sep">&bull;</span> PNG <span class="sep">&bull;</span> v4.5 &bull; server
+</footer> </div> </div>
 
 <div class="overlay" id="overlay" role="dialog" aria-modal="true">
   <div class="modal" id="modal"></div>
@@ -233,12 +233,12 @@
   "use strict";
 
   var MAX_SIZE = 40 * 1024 * 1024;
-  var ALLOWED_EXT = ["pptx", "pdf", "docx", "zip"];
+  var ALLOWED_EXT = ["pptx", "pdf", "docx", "zip", "jpg", "jpeg", "png"];
   var MIME = {
     pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     pdf: "application/pdf",
-    zip: "application/zip"
+    zip: "application/zip", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png"
   };
 
   // ---- v4: MQTT signalling + sto.care file host (no filebin) ---------------
@@ -362,7 +362,7 @@
   }
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 
-  function generateCode(){
+  function deviceLabel(){ var ua = navigator.userAgent || ""; var os = "Device"; if (/iPhone/.test(ua)) os = "iPhone"; else if (/iPad/.test(ua)) os = "iPad"; else if (/Android/.test(ua)) os = "Android"; else if (/Windows/.test(ua)) os = "Windows"; else if (/Macintosh|Mac OS/.test(ua)) os = "Mac"; else if (/Linux/.test(ua)) os = "Linux"; var browser = ""; if (/Edg\//.test(ua)) browser = "Edge"; else if (/OPR\//.test(ua)) browser = "Opera"; else if (/Firefox\//.test(ua)) browser = "Firefox"; else if (/Chrome\//.test(ua)) browser = "Chrome"; else if (/Safari\//.test(ua)) browser = "Safari"; return browser ? os + " - " + browser : os; } function generateCode(){
     var digits = "";
     for (var i = 0; i < 4; i++) digits += Math.floor(Math.random() * 10);
     var upper = String.fromCharCode(65 + Math.floor(Math.random() * 26));
@@ -459,7 +459,7 @@
   function createMockSignal(){
     var bc = ("BroadcastChannel" in window) ? new BroadcastChannel("meoshare-v4-mock") : null;
     var inboxHandlers = [];
-    function presenceKey(code){ return "meoshare-v4-presence-" + code; }
+    var presenceHandlers = []; var mockDiscoveryTimer = null; function presenceKey(code){ return "meoshare-v4-presence-" + code; }
     if (bc) bc.onmessage = function(ev){
       var m = ev.data || {};
       if (m.to === myCode && m.kind === "inbox") {
@@ -470,7 +470,7 @@
       connect: function(){ return Promise.resolve(); },
       isConnected: function(){ return true; },
       publishPresence: function(){
-        try { localStorage.setItem(presenceKey(myCode), JSON.stringify({code: myCode, t: Date.now()})); } catch(e){}
+        try { localStorage.setItem(presenceKey(myCode), JSON.stringify({code: myCode, device: deviceLabel(), t: Date.now()})); } catch(e){}
         return Promise.resolve();
       },
       publishOfflinePresence: function(){
@@ -483,7 +483,7 @@
       },
       // Mock check is an instant localStorage read, so pre-listening
       // buys nothing here — no-ops kept so both signals share one API.
-      prefetchPresence: function(code){},
+      onPresence: function(h){ presenceHandlers.push(h); }, startDiscovery: function(){ if (mockDiscoveryTimer) return; function scan(){ try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("meoshare-v4-presence-") === 0) { var p = JSON.parse(localStorage.getItem(k) || "null"); if (p && p.code && p.code !== myCode) presenceHandlers.forEach(function(h){ h(p); }); } } } catch(e){} } scan(); mockDiscoveryTimer = setInterval(scan, 2000); }, prefetchPresence: function(code){},
       stopPrefetch: function(){},
       publishInbox: function(code, msg){
         if (bc) bc.postMessage({to: code, kind: "inbox", msg: msg});
@@ -501,7 +501,7 @@
     // and by one-shot checks alike, so checkPresence() can answer at
     // once when the receiver's heartbeat is already known.
     var presenceCache = {};
-    var prefetchTopic = null;
+    var prefetchTopic = null; var presenceHandlers = []; var discoveryWanted = false;
     var myInboxTopic = topicFor(myCode, "inbox");
     var myPresenceTopic = topicFor(myCode, "presence");
     var reconnectTimer = null;
@@ -523,7 +523,7 @@
             reconnectPeriod: 0,
             will: {
               topic: myPresenceTopic,
-              payload: JSON.stringify({code: myCode, offline: true, t: Date.now()}),
+              payload: JSON.stringify({code: myCode, device: deviceLabel(), offline: true, t: Date.now()}),
               retain: true, qos: 1
             }
           });
@@ -536,7 +536,7 @@
           if (settled) { try { c.end(true); } catch(e){} return; }
           settled = true; clearTimeout(timer);
           client = c; connected = true; everConnected = true;
-          c.subscribe(myInboxTopic, {qos: 1}, function(){});
+          c.subscribe(myInboxTopic, {qos: 1}, function(){}); if (discoveryWanted) { try { c.subscribe("meoshare/v4/+/presence", {qos: 1}, function(){}); } catch(e){} }
           resolve();
         });
         c.on("message", function(topic, payload){
@@ -547,7 +547,7 @@
           } else {
             // Cache every presence message (prefetch or one-shot check):
             // a fresh heartbeat here is what makes Send start at once.
-            presenceCache[topic] = {msg: msg, at: Date.now()};
+            presenceCache[topic] = {msg: msg, at: Date.now()}; if (msg && msg.code && msg.code !== myCode) presenceHandlers.forEach(function(h){ h(msg); });
             if (presenceWaiters[topic]) {
               var w = presenceWaiters[topic]; delete presenceWaiters[topic]; w(msg);
             }
@@ -572,7 +572,7 @@
       if (!client || !connected) return Promise.reject(new Error("not connected"));
       return new Promise(function(resolve, reject){
         client.publish(myPresenceTopic,
-          JSON.stringify({code: myCode, t: Date.now()}),
+          JSON.stringify({code: myCode, device: deviceLabel(), t: Date.now()}),
           {qos: 1, retain: true},
           function(err){ if (err) reject(err); else resolve(); });
       });
@@ -605,7 +605,7 @@
         if (client && connected) {
           try {
             client.publish(myPresenceTopic,
-              JSON.stringify({code: myCode, offline: true, t: Date.now()}),
+              JSON.stringify({code: myCode, device: deviceLabel(), offline: true, t: Date.now()}),
               {qos: 1, retain: true});
           } catch(e){}
         }
@@ -618,7 +618,7 @@
       // subscribers — verified live 2026-12-10.)
       prefetchPresence: prefetchPresence,
       stopPrefetch: stopPrefetch,
-      checkPresence: function(code){
+      onPresence: function(h){ presenceHandlers.push(h); }, startDiscovery: function(){ discoveryWanted = true; if (client && connected) { try { client.subscribe("meoshare/v4/+/presence", {qos: 1}, function(){}); } catch(e){} } }, checkPresence: function(code){
         return new Promise(function(resolve){
           if (!client || !connected) { resolve(false); return; }
           var topic = topicFor(code, "presence");
@@ -673,7 +673,7 @@
     setStatus(null, "Connecting…");
     signal.connect().then(function(){
       postPresence();
-      setInterval(postPresence, PRESENCE_REFRESH_MS);
+      setInterval(postPresence, PRESENCE_REFRESH_MS); signal.startDiscovery();
       maybePrefetch(); // code may already be typed before we connected
     }).catch(function(){
       setStatus(false, "Offline — signalling unavailable. Check your connection and refresh.");
@@ -917,7 +917,7 @@
     var ext = extOf(f.name);
     if (ALLOWED_EXT.indexOf(ext) === -1) {
       selectedFile = null; $("fileInput").value = ""; $("chosenFile").textContent = "";
-      setSendError("Only PPTX, PDF, DOCX and ZIP files are allowed.");
+      setSendError("Only PPTX, PDF, DOCX, ZIP, JPG, JPEG and PNG files are allowed.");
       return;
     }
     if (f.size > MAX_SIZE) {
@@ -1067,7 +1067,7 @@
       signal.publishInbox(code, offer);
       setProgress(100);
       setSendStatus("Waiting for accept…", true);
-      answerTimer = setTimeout(function(){ failNoAnswer(); }, ANSWER_TIMEOUT_MS);
+      answerTimer = setTimeout(function(){ failNoAnswer(); }, ANSWER_TIMEOUT_MS); } } var devicesOnline = {}; var selectedDevices = {}; var deviceFile = null; var deviceSending = false; var deviceTextSending = false; var pendingDeviceAnswers = {}; var deviceFileResults = {}; var deviceTextResults = {}; function el(id){ return document.getElementById(id); } function showPage(devices){ el("pageCode").hidden = devices; el("pageDevices").hidden = !devices; el("navCode").classList.toggle("active", !devices); el("navDevices").classList.toggle("active", devices); if (devices) renderDevices(); } el("navCode").addEventListener("click", function(){ showPage(false); }); el("navDevices").addEventListener("click", function(){ showPage(true); }); signal.onPresence(function(msg){ if (!msg || !msg.code || msg.code === myCode || !isValidCode(msg.code)) return; if (msg.offline) { delete devicesOnline[msg.code]; delete selectedDevices[msg.code]; renderDevices(); return; } if (!msg.t || Date.now() - msg.t > 30000) return; var known = devicesOnline[msg.code]; var label = msg.device || "Device"; devicesOnline[msg.code] = {code: msg.code, device: label, seen: Date.now()}; if (!known || known.device !== label) renderDevices(); }); setInterval(function(){ var changed = false; Object.keys(devicesOnline).forEach(function(code){ if (Date.now() - devicesOnline[code].seen > 30000) { delete devicesOnline[code]; delete selectedDevices[code]; changed = true; } }); if (changed) renderDevices(); }, 5000); function renderDevices(){ var codes = Object.keys(devicesOnline).sort(); el("deviceCount").textContent = codes.length ? "(" + codes.length + " online)" : ""; var all = el("selectAllDevices"); all.disabled = !codes.length; var selectedCount = codes.filter(function(c){ return selectedDevices[c]; }).length; all.checked = codes.length > 0 && selectedCount === codes.length; all.indeterminate = selectedCount > 0 && selectedCount < codes.length; if (!codes.length) { el("deviceList").innerHTML = '<div class="device-empty">No device available right now</div>'; return; } el("deviceList").innerHTML = codes.map(function(code){ var d = devicesOnline[code]; return '<label class="device-row"><input type="checkbox" data-device-code="' + escapeHtml(code) + '"' + (selectedDevices[code] ? " checked" : "") + '><span><span class="device-code">' + escapeHtml(code) + '</span><div class="device-type">' + escapeHtml(d.device) + '</div></span><span class="device-online">Online</span></label>'; }).join(""); Array.prototype.forEach.call(el("deviceList").querySelectorAll("input[data-device-code]"), function(box){ box.addEventListener("change", function(){ if (box.checked) selectedDevices[box.getAttribute("data-device-code")] = true; else delete selectedDevices[box.getAttribute("data-device-code")]; renderDevices(); }); }); } el("selectAllDevices").addEventListener("change", function(){ var codes = Object.keys(devicesOnline); selectedDevices = {}; if (el("selectAllDevices").checked) codes.forEach(function(c){ selectedDevices[c] = true; }); renderDevices(); }); function selectedCodes(){ return Object.keys(selectedDevices).filter(function(c){ return devicesOnline[c]; }); } function setDeviceStatus(html, spinning){ el("deviceStatus").innerHTML = spinning ? '<span class="spinner"></span>' + html : html; } function setDeviceTextStatus(html, spinning){ el("deviceTextStatus").innerHTML = spinning ? '<span class="spinner"></span>' + html : html; } function renderResults(containerId, results){ el(containerId).innerHTML = Object.keys(results).map(function(code){ var r = results[code]; return '<div class="result-row"><b>' + escapeHtml(code) + '</b><span class="result-' + r.kind + '">' + escapeHtml(r.label) + '</span></div>'; }).join(""); } function finishDeviceSendIfDone(kind){ var still = Object.keys(pendingDeviceAnswers).some(function(id){ return pendingDeviceAnswers[id].kind === kind; }); if (still) return; if (kind === "text") { if (!deviceTextSending) return; deviceTextSending = false; el("deviceSendTextBtn").disabled = false; el("deviceSendTextBtn").textContent = "Send Text to Selected"; setDeviceTextStatus("Done.", false); var allSent = Object.keys(deviceTextResults).length && Object.keys(deviceTextResults).every(function(c){ return deviceTextResults[c].kind === "sent"; }); if (allSent) el("deviceTextInput").value = ""; } else { if (!deviceSending) return; deviceSending = false; el("deviceSendBtn").disabled = false; el("deviceSendBtn").textContent = "Send File to Selected"; el("deviceProgressWrap").hidden = true; setDeviceStatus("Done.", false); } } signal.onInbox(function(answer){ if (!answer || !pendingDeviceAnswers[answer.id]) return; var pending = pendingDeviceAnswers[answer.id]; if (answer.type !== "accept" && answer.type !== "decline") return; delete pendingDeviceAnswers[answer.id]; var results = pending.kind === "text" ? deviceTextResults : deviceFileResults; results[pending.code] = answer.type === "accept" ? {kind: "sent", label: "Sent"} : {kind: "declined", label: "Declined"}; renderResults(pending.kind === "text" ? "deviceTextResults" : "deviceResults", results); finishDeviceSendIfDone(pending.kind); }); function markDeviceNoAnswer(kind){ Object.keys(pendingDeviceAnswers).forEach(function(id){ var pending = pendingDeviceAnswers[id]; if (pending.kind !== kind) return; delete pendingDeviceAnswers[id]; var results = kind === "text" ? deviceTextResults : deviceFileResults; results[pending.code] = {kind: "declined", label: "No answer"}; }); renderResults(kind === "text" ? "deviceTextResults" : "deviceResults", kind === "text" ? deviceTextResults : deviceFileResults); finishDeviceSendIfDone(kind); } el("deviceChooseBtn").addEventListener("click", function(){ el("deviceFileInput").click(); }); el("deviceFileInput").addEventListener("change", function(){ el("deviceError").textContent = ""; var f = el("deviceFileInput").files && el("deviceFileInput").files[0]; if (!f) { deviceFile = null; el("deviceChosenFile").textContent = ""; return; } if (ALLOWED_EXT.indexOf(extOf(f.name)) === -1) { deviceFile = null; el("deviceFileInput").value = ""; el("deviceChosenFile").textContent = ""; el("deviceError").textContent = "Only PPTX, PDF, DOCX, ZIP, JPG, JPEG and PNG files are allowed."; return; } if (f.size > MAX_SIZE) { deviceFile = null; el("deviceFileInput").value = ""; el("deviceChosenFile").textContent = ""; el("deviceError").textContent = "This file is " + formatSize(f.size) + ". Maximum size is 40 MB."; return; } deviceFile = f; var fullLabel = f.name + "  -  " + formatSize(f.size); el("deviceChosenFile").textContent = fullLabel.length > 32 ? fullLabel.slice(0, 30) + "..." : fullLabel; el("deviceChosenFile").title = fullLabel; }); el("deviceSendBtn").addEventListener("click", function(){ if (deviceSending) return; el("deviceError").textContent = ""; var codes = selectedCodes(); if (!codes.length) { el("deviceError").textContent = "Please select at least one device first."; return; } if (!deviceFile) { el("deviceError").textContent = "Please choose a file first."; return; } if (!online) { showInfoPopup("Not connected", "Meo Share is still connecting. Please wait a moment and try again."); return; } deviceSending = true; el("deviceSendBtn").disabled = true; el("deviceSendBtn").textContent = "Sending..."; deviceFileResults = {}; codes.forEach(function(code){ deviceFileResults[code] = {kind: "waiting", label: "Waiting"}; }); renderResults("deviceResults", deviceFileResults); el("deviceProgressWrap").hidden = false; el("deviceProgressBar").style.width = "0%"; el("deviceProgressPct").textContent = "0%"; setDeviceStatus("Uploading... 0%", true); var fileToSend = deviceFile; uploadFile(fileToSend, function(pct){ el("deviceProgressBar").style.width = pct + "%"; el("deviceProgressPct").textContent = pct + "%"; setDeviceStatus("Uploading... " + pct + "%", true); }).then(function(up){ el("deviceProgressBar").style.width = "100%"; el("deviceProgressPct").textContent = "100%"; codes.forEach(function(code, i){ var offerId = "d" + Date.now().toString(36) + i + Math.floor(Math.random() * 1000000).toString(36); pendingDeviceAnswers[offerId] = {code: code, kind: "file"}; deviceFileResults[code] = {kind: "waiting", label: "Waiting for accept"}; signal.publishInbox(code, {id: offerId, type: "offer", name: fileToSend.name, size: fileToSend.size, from: myCode, url: up.url, ts: Date.now()}); }); renderResults("deviceResults", deviceFileResults); setDeviceStatus("Waiting for accept...", true); setTimeout(function(){ markDeviceNoAnswer("file"); }, ANSWER_TIMEOUT_MS); }).catch(function(){ deviceSending = false; el("deviceSendBtn").disabled = false; el("deviceSendBtn").textContent = "Send File to Selected"; el("deviceProgressWrap").hidden = true; setDeviceStatus("", false); el("deviceError").textContent = "Send failed. Please try again."; codes.forEach(function(code){ deviceFileResults[code] = {kind: "declined", label: "Failed"}; }); renderResults("deviceResults", deviceFileResults); }); }); el("deviceSendTextBtn").addEventListener("click", function(){ if (deviceTextSending) return; el("deviceTextError").textContent = ""; var codes = selectedCodes(); if (!codes.length) { el("deviceTextError").textContent = "Please select at least one device first."; return; } var text = el("deviceTextInput").value; if (!text.trim()) { el("deviceTextError").textContent = "Please type some text first."; return; } if (text.length > MAX_TEXT_LENGTH) { el("deviceTextError").textContent = "Text is too long. Maximum is " + MAX_TEXT_LENGTH + " characters."; return; } if (!online) { showInfoPopup("Not connected", "Meo Share is still connecting. Please wait a moment and try again."); return; } deviceTextSending = true; el("deviceSendTextBtn").disabled = true; el("deviceSendTextBtn").textContent = "Sending..."; deviceTextResults = {}; codes.forEach(function(code, i){ var offerId = "x" + Date.now().toString(36) + i + Math.floor(Math.random() * 1000000).toString(36); pendingDeviceAnswers[offerId] = {code: code, kind: "text"}; deviceTextResults[code] = {kind: "waiting", label: "Waiting for accept"}; signal.publishInbox(code, {id: offerId, type: "text-offer", text: text, from: myCode, ts: Date.now()}); }); renderResults("deviceTextResults", deviceTextResults); setDeviceTextStatus("Waiting for accept...", true); setTimeout(function(){ markDeviceNoAnswer("text"); }, ANSWER_TIMEOUT_MS); }); function unusedTail(){ if (false) {
     }
   }
 })();
