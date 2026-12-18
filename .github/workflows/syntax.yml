@@ -1,0 +1,17 @@
+name: syntax
+on: [push, workflow_dispatch]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse inline script
+        run: |
+          python3 - <<'PY'
+          import re
+          html=open('index.html').read()
+          scripts=re.findall(r'<script>(.*?)</script>', html, re.S)
+          open('/tmp/app.js','w').write(scripts[-1])
+          print('scripts', len(scripts), 'bytes', len(scripts[-1]))
+          PY
+          node --check /tmp/app.js && echo SYNTAX_OK
