@@ -647,8 +647,7 @@
       publishInbox: function(code, msg){
         if (client && connected) {
           try { client.publish(topicFor(code, "inbox"), JSON.stringify(msg), {qos: 1}); } catch(e){} }, publishQueuedOffer: function(code, msg){ var topic = queueTopicFor(code, msg.id); var payload = JSON.stringify(msg); return connectQueue().then(function(){ return publishRetained(queueClient, topic, payload); }).then(function(){ if (client && connected) { try { client.publish(topic, payload, {qos: 1, retain: true}); } catch(e){} } }); }, clearQueuedOffer: function(id){ if (!id) return; var topic = queueTopicFor(myCode, id); if (client && connected) { try { client.publish(topic, "", {qos: 1, retain: true}); } catch(e){} } connectQueue().then(function(){ return publishRetained(queueClient, topic, ""); }).catch(function(){});
-        }
-      },
+        },
       onInbox: function(h){ inboxHandlers.push(h); }
     };
   }
@@ -701,7 +700,7 @@
     if (offer.from === myCode) return;
  
     enqueueIncoming("file", offer);
-    pendingOffer = { meta: offer, done: false, accepted: false };
+     
  
   }
 
@@ -735,7 +734,7 @@
     });
     $("declineBtn").addEventListener("click", function(){
       if (!pendingOffer) { hidePopup(); return; }
-      if (meta.queued) signal.clearQueuedOffer(meta.id); signal.publishInbox(meta.from, {type: "decline", id: meta.id, ts: Date.now()});
+      if (meta.queued) signal.clearQueuedOffer(meta.id); signal.publishInbox(meta.from, {type: "decline", id: meta.id, ts: Date.now()}); setTimeout(showNextIncoming, 0);
       pendingOffer = null;
       hidePopup();
     });
