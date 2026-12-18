@@ -2,4 +2,4 @@
 
 Real-time file and text sharing by unique code.
 
-Live site: [https://262-35-289-bit.github.io/meoshare456/](https://262-35-289-bit.github.io/meoshare456/)
+Live site: [https://meomeo289.github.io/meoshare456/](https://meomeo289.github.io/meoshare456/)
