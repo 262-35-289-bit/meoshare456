@@ -646,7 +646,7 @@
       },
       publishInbox: function(code, msg){
         if (client && connected) {
-          try { client.publish(topicFor(code, "inbox"), JSON.stringify(msg), {qos: 1}); } catch(e){} }, publishQueuedOffer: function(code, msg){ var topic = queueTopicFor(code, msg.id); var payload = JSON.stringify(msg); return connectQueue().then(function(){ return publishRetained(queueClient, topic, payload); }).then(function(){ if (client && connected) { try { client.publish(topic, payload, {qos: 1, retain: true}); } catch(e){} } }); }, clearQueuedOffer: function(id){ if (!id) return; var topic = queueTopicFor(myCode, id); if (client && connected) { try { client.publish(topic, "", {qos: 1, retain: true}); } catch(e){} } connectQueue().then(function(){ return publishRetained(queueClient, topic, ""); }).catch(function(){});
+          try { client.publish(topicFor(code, "inbox"), JSON.stringify(msg), {qos: 1}); } catch(e){} } }, publishQueuedOffer: function(code, msg){ var topic = queueTopicFor(code, msg.id); var payload = JSON.stringify(msg); return connectQueue().then(function(){ return publishRetained(queueClient, topic, payload); }).then(function(){ if (client && connected) { try { client.publish(topic, payload, {qos: 1, retain: true}); } catch(e){} } }); }, clearQueuedOffer: function(id){ if (!id) return; var topic = queueTopicFor(myCode, id); if (client && connected) { try { client.publish(topic, "", {qos: 1, retain: true}); } catch(e){} } connectQueue().then(function(){ return publishRetained(queueClient, topic, ""); }).catch(function(){});
         },
       onInbox: function(h){ inboxHandlers.push(h); }
     };
