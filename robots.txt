@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://262-35-289-bit.github.io/meoshare456/sitemap.xml
+Sitemap: https://meomeo289.github.io/meoshare456/sitemap.xml
