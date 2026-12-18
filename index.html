@@ -1026,7 +1026,7 @@
         setTimeout(function(){
           resetSendUI();
           setSendStatus("");
-          $("receiverCode").value = "";
+          /* keep the one receiver code for Send Text too */
           selectedFile = null;
           $("fileInput").value = "";
           $("chosenFile").textContent = "";
